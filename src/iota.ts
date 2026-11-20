@@ -8,9 +8,9 @@ export interface Iota {
   display?: () => (string | HexPattern | Iota)[]
   toString: () => string
 
-  execute?: Action
-  type: IotaType<Iota>
-  color: number
+  readonly execute?: Action
+  readonly type: IotaType<Iota>
+  readonly color: number
 }
 
 export type IotaTypeType = IotaType<IotaTypeType>
@@ -343,9 +343,13 @@ export class Pattern implements Iota {
 }
 
 export class List implements Iota {
-  public static EMPTY: List = new List([])
+  public static EMPTY: List = new List()
 
-  constructor(public readonly values: readonly Iota[]) { }
+  public readonly values: readonly Iota[]
+
+  constructor(...values: readonly Iota[]) {
+    this.values = values
+  }
 
   isTruthy(): boolean {
     return this.values.length !== 0

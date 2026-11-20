@@ -5,7 +5,7 @@ import { HERMES_GAMBIT, Iota, Player, THOTHS_GAMBIT, VM } from '../src'
 it('thoths', () => {
   const me = Player.new('Astavie')
   const env: Environment = {
-    caster(): Entity {
+    get caster(): Entity {
       return me
     },
   }

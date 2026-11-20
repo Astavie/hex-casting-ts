@@ -4,8 +4,10 @@ import { Boolean, Double, Garbage, List, Null, String, Vector3 } from './iota'
 import { ARCS_REFL, CIRCLES_REFL, CONSIDERATION, EULERS_REFL, FALSE_REFL, INTROSPECTION, NULLARY_REFL, NUMERICAL_REFL, RETROSPECTION, TRUE_REFL, VECTOR_EXAL, VECTOR_REFL_NEG_X, VECTOR_REFL_NEG_Y, VECTOR_REFL_NEG_Z, VECTOR_REFL_X, VECTOR_REFL_Y, VECTOR_REFL_Z, VECTOR_REFL_ZERO } from './pattern'
 
 export * from './change'
+export * from './eval'
 export * from './grid'
 export * from './iota'
+export * from './mishap'
 export * from './pattern'
 export * from './vm'
 export type Iota = IotaT
@@ -35,7 +37,7 @@ export const Iota = {
       return new String(iota)
     }
     if (Array.isArray(iota)) {
-      return new List(iota.map(Iota.from))
+      return new List(...iota.map(Iota.from))
     }
     return iota
   },
