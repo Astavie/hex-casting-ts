@@ -84,56 +84,54 @@ export class ThothFrame implements ContinuationFrame {
   constructor(
     public readonly data: readonly Iota[],
     public readonly code: readonly Iota[],
-    public readonly baseStack: readonly Iota[] | null,
-    public readonly acc: Iota[], // mutable list!
+    public readonly contextStack: readonly Iota[],
+    public readonly stashedStack: readonly Iota[],
+    public readonly acc: readonly Iota[],
   ) { }
 
   evaluate(vm: VM): CastResult {
-    // If this isn't the very first Thoth step (i.e. no Thoth computations run yet)...
-    let stack: readonly Iota[]
-    if (this.baseStack === null) {
-      // init stack to the VM stack...
-      stack = vm.stack
-    }
-    else {
-      // else save the stack to the accumulator and reuse the saved base stack.
-      this.acc.push(...vm.stack)
-      stack = this.baseStack
-    }
+    // Save the stack to the accumulator. On the first iteration, the stack will be empty.
+    const newAcc = [...this.acc, ...vm.stack]
+
+    let newStack: readonly Iota[]
+    let newCont: readonly ContinuationFrame[]
 
     // If we still have data to process...
+    if (this.data.length > 0) {
+      // Create a new stack composed of the context stack plus the next datum
+      const [head, ...tail] = this.data
+      newStack = [...this.contextStack, head]
+      newCont = [
+        // put the next Thoth object back on the stack for the next Thoth cycle,
+        new ThothFrame(tail, this.code, this.contextStack, this.stashedStack, newAcc),
+        // and prep the Thoth'd code block for evaluation.
+        new HermesFrame(this.code, true),
+      ]
+    }
+    else {
+      // Else, restore the stashed stack, and dump our final list on top.
+      newStack = [...this.stashedStack, new List(...newAcc)]
+      newCont = []
+    }
+
     const image2: Change = {
       // reset escapes so they don't carry over to other iterations or out of thoth
       special: 'reset',
-      stack: { set: this.baseStack !== null ? stack : undefined },
+      stack: {
+        set: newStack,
+      },
+      frames: {
+        push: newCont,
+      },
     }
-    if (this.data.length) {
-      // push the next datum to the top of the stack,
-      const [head, ...rest] = this.data
-      image2.stack!.push = [head]
-      image2.frames = {
-        push: [
-          // put the next Thoth object back on the stack for the next Thoth cycle,
-          new ThothFrame(rest, this.code, stack, this.acc),
-          // and prep the Thoth'd code block for evaluation.
-          new HermesFrame(this.code, true),
-        ],
-      }
-    }
-    else {
-      // else, dump our final list onto the stack.
-      image2.stack!.push = [new List(...this.acc)]
-    }
-
     return new CastResult(new List(...this.code), image2, [], ResolvedPatternType.EVALUATED, EvalSound.THOTH)
   }
 
   breakDownwards(stack: readonly Iota[]): Change {
-    this.acc.push(...stack)
     return {
       stack: {
-        set: this.baseStack ?? [],
-        push: [new List(...this.acc)],
+        set: this.stashedStack,
+        push: [new List(...this.acc, ...stack)],
       },
     }
   }

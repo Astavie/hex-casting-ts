@@ -49,12 +49,53 @@ export function action<const Types extends (IotaType<Iota> | null)[]>(tys: Types
 
 export const MINDS_REFL = new Pattern('ne qaq', 'Mind\'s Reflection', refl(env => env.caster))
 
-export const THOTHS_GAMBIT: Pattern = new Pattern('ne dadad', 'Thoth\'s Gambit', (vm) => {
-  const [instrs, datums] = vm.get(IotaType.LIST, IotaType.LIST)
-  const frame = new ThothFrame(datums.values, instrs.values, null, [])
-  const image2: Change = { stack: { pop: 2 }, frames: { push: [frame] } }
-  return new CastResult(THOTHS_GAMBIT, image2, [], ResolvedPatternType.EVALUATED, EvalSound.THOTH)
-})
+export function THOTHS_GAMBIT(context: number): Pattern {
+  if (!Number.isInteger(context) || context < 0) {
+    throw new Error(`unknown Thoth's Gambit pattern for ${context}`)
+  }
+
+  let patternString = 'e waaddw'
+  for (let i = 0; i < context; i++) {
+    if (i % 2 === 0) {
+      patternString += 'da'
+    }
+    else {
+      patternString += 'ad'
+    }
+  }
+
+  const pattern: Pattern = new Pattern(patternString, 'Thoth\'s Gambit', (vm) => {
+    const [iota, datums] = vm.get(null, IotaType.LIST)
+    const instrs = iota instanceof List ? iota.values : [iota]
+
+    const contextStack = vm.stack.slice(vm.stack.length - context - 2, vm.stack.length - 2)
+    const stashedStack = vm.stack.slice(0, vm.stack.length - context - 2)
+
+    let image2: Change
+
+    // if the pattern list is empty, directly return the modified data list to avoid VM overhead
+    // note that we still need to include a copy of the context stack before each datum
+    if (instrs.length === 0) {
+      const outList: Iota[] = []
+      for (const datum of datums.values) {
+        outList.push(...contextStack, datum)
+      }
+      image2 = {
+        stack: { set: stashedStack, push: [new List(...outList)] },
+      }
+    }
+    else {
+      const frame = new ThothFrame(datums.values, instrs, contextStack, stashedStack, [])
+      image2 = {
+        stack: { set: [] },
+        frames: { push: [frame] },
+      }
+    }
+
+    return new CastResult(pattern, image2, [], ResolvedPatternType.EVALUATED, EvalSound.THOTH)
+  })
+  return pattern
+}
 
 export const HERMES_GAMBIT: Pattern = new Pattern('se deaqq', 'Hermes\' Gambit', (vm) => {
   const [iota] = vm.get(null)
