@@ -20,6 +20,15 @@ export interface ArrayChange<T> {
   push?: readonly T[]
 }
 
+export function arrayChangeMap<T, U>(diff: ArrayChange<T>, f: (t: T) => U): ArrayChange<U> {
+  return {
+    set: diff.set?.map(f),
+    pop: diff.pop,
+    move: diff.move,
+    push: diff.push?.map(f),
+  }
+}
+
 export function arrayApply<T>(arr: readonly T[], diff: ArrayChange<T>): readonly T[] {
   if (diff.set) {
     arr = diff.set
