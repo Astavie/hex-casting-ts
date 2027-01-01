@@ -77,6 +77,9 @@ export const RETROSPECTION = new Pattern('e eee', 'Retrospection', () => {
     return new CastResult(this, { special: 'retro', escape: this }, [], ResolvedPatternType.ESCAPED)
   }
 })
+export const CONTEMPLATION = new Pattern('se wdeee', 'Contemplation', function (this) {
+  return new CastResult(this, { special: 'consider' })
+})
 export const CONSIDERATION = new Pattern('w qqqaw', 'Consideration', function (this) {
   return new CastResult(this, { special: 'consider' })
 }, function (this) {
@@ -86,16 +89,16 @@ export const CONSIDERATION = new Pattern('w qqqaw', 'Consideration', function (t
 // abbreviations: refl, purif, distil, exal, decomp, disint, gambit
 // (okay that last one wasn't an abbreviation but you get the idea)
 
-export function refl(f: Iota | ((env: Environment) => Iota)): Action {
+export function refl(f: Iota | ((env: Environment, vm: VM) => Iota)): Action {
   if (typeof f === 'function') {
-    return function (this, _, env) { return new CastResult(this, { stack: { push: [f(env)] } }) }
+    return function (this, vm, env) { return new CastResult(this, { stack: { push: [f(env, vm)] } }) }
   }
   else {
     return function (this) { return new CastResult(this, { stack: { push: [f] } }) }
   }
 }
 
-export function action<const Types extends (IotaType<Iota> | null)[]>(tys: Types, f: (iotas: { [K in keyof Types]: Types[K] extends IotaType<infer I> ? I : Iota }, env: Environment) => Iota[]): Action {
+export function action<const Types extends (IotaType<Iota> | null)[]>(tys: Types, f: (iotas: { [K in keyof Types]: Types[K] extends IotaType<infer I> ? I : Iota }, env: Environment) => readonly Iota[]): Action {
   return function (this, vm, env) {
     const iotas = vm.get(...tys)
     return new CastResult(this, { stack: { pop: tys.length, push: f(iotas, env) } })
@@ -167,6 +170,7 @@ export const HERMES_GAMBIT: Pattern = new Pattern('se deaqq', 'Hermes\' Gambit',
 })
 
 export const IRIS_GAMBIT: Pattern = new Pattern('nw qwaqde', 'Iris\' Gambit', (vm, env) => {
+  // FIXME: this now conflicts with simulateNext
   const result = vm.execute(HERMES_GAMBIT, env)
   result.diff.stack!.push = [new Continuation(vm.frames)]
   return result
@@ -225,10 +229,33 @@ export const ADDITIVE_DIST = new Pattern('ne waaw', 'Additive Distillation', act
   },
 ))
 
+export const SUBTRACTIVE_DIST = new Pattern('nw wddw', 'Subtractive Distillation', action(
+  [null, null],
+  ([a, b]) => {
+    // TODO: arithmetics
+    if (a instanceof Double && b instanceof Double) {
+      return [new Double(a.value - b.value)]
+    }
+    else if (a instanceof Vector3 && b instanceof Vector3) {
+      return [new Vector3(a.x - b.x, a.y - b.y, a.z - b.z)]
+    }
+    else {
+      throw new TypeError(`unknown arithmetic ${a.type} - ${b.type}`)
+    }
+  },
+))
+
+// Booleans
+
+export const AUGURS_PURIF = new Pattern('ne aw', 'Augur\'s Purification', action([null], ([i], env) => [new Boolean(i.isTruthy(env))]))
+export const AUGURS_EXALT = new Pattern('se awdd', 'Augur\'s Exaltation', action([IotaType.BOOLEAN, null, null], ([c, t, f]) => [c.value ? t : f]))
+
 // List Manipulation
 
 export const VACANT_REFL = new Pattern('ne qqaeaae', 'Vacant Reflection', refl(List.EMPTY))
 export const SINGLES_PURIF = new Pattern('e adeeed', 'Single\'s Purification', action([null], ([e]) => [new List(e)]))
+
+export const FLOCKS_REFL = new Pattern('nw qwaeawqaeaqa', 'Flock\'s Reflection', refl((_, vm) => new Double(vm.stack.length)))
 
 export const FLOCKS_GAMBIT = new Pattern('sw ewdqdwe', 'Flock\'s Gambit', function (this, vm) {
   const [num] = vm.get(IotaType.DOUBLE)
@@ -239,12 +266,25 @@ export const FLOCKS_GAMBIT = new Pattern('sw ewdqdwe', 'Flock\'s Gambit', functi
   return new CastResult(this, { stack: { pop: num.value + 1, push: [new List(...values)] } })
 })
 
-export const FLOCKS_DISINT = new Pattern('nw qwaeawq', 'Flock\'s Disintegration', function (this, vm) {
-  const [list] = vm.get(IotaType.LIST)
-  return new CastResult(this, { stack: { pop: 1, push: list.values } })
-})
+export const FLOCKS_DISINT = new Pattern('nw qwaeawq', 'Flock\'s Disintegration', action([IotaType.LIST], ([l]) => l.values))
+
+// TODO: arithmetics
+export const LENGTH_PURIF = new Pattern('ne wqaqw', 'Length Purification', action([IotaType.LIST], ([l]) => [new Double(l.values.length)]))
+
+export const INTEGRATION_DISTIL = new Pattern('sw edqde', 'Integration Distillation', action([IotaType.LIST, null], ([l, e]) => [new List(...l.values, e)]))
+export const SPEAKERS_DISTIL = new Pattern('se ddewedd', 'Speaker\'s Distillation', action([IotaType.LIST, null], ([l, e]) => [new List(e, ...l.values)]))
+export const SPEAKERS_DECOMP = new Pattern('sw aaqwqaa', 'Speaker\'s Decomposition', action([IotaType.LIST], ([l]) => {
+  // TODO: empty list mishap
+  const [head, ...rest] = l.values
+  return [new List(...rest), head]
+}))
 
 // Stack Manipulation
+
+// TODO: proper bookkeeper's
+export const NOVICES_GAMBIT = new Pattern('e a', 'Novice\'s Gambit', action([null], () => []))
+// TODO: what if non-integer ?
+export const GEMINI_GAMBIT = new Pattern('e aadaadaa', 'Gemini Gambit', action([null, IotaType.DOUBLE], ([e, n]) => Array.from({ length: n.value }, () => e)))
 
 // TODO: mishaps
 export const JESTERS_GAMBIT = new Pattern('e aawdd', 'Jester\'s Gambit', function (this) { return new CastResult(this, { stack: { move: { from: 1, to: 0 } } }) })

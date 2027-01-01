@@ -33,15 +33,15 @@ export class HermesFrame implements ContinuationFrame {
     if (this.patterns.length > 0) {
       const [head, ...rest] = this.patterns
 
-      const newCont: Change = {}
+      let newCont: VM = vm
       const frame = new HermesFrame(rest, this.metacasting)
       if (rest.length > 0) {
         // ...enqueue the evaluation of the rest of the patterns...
-        newCont.frames = { push: [frame] }
+        newCont = new VM(vm.stack, [...vm.frames, frame], vm.parenCount, vm.parenthesized, vm.escapeNext, vm.simulateNext)
       }
 
       // ...before evaluating the first one in the list.
-      const result = vm.apply(newCont).execute(head, env)
+      const result = newCont.execute(head, env)
       const newResult = new CastResult(
         result.cast,
         { ...result.diff },
@@ -50,7 +50,7 @@ export class HermesFrame implements ContinuationFrame {
         this.metacasting && result.sound !== EvalSound.MISHASP ? EvalSound.HERMES : result.sound,
       )
 
-      if (rest.length > 0) {
+      if (rest.length > 0 && !newResult.diff.frames?.set) {
         newResult.diff.frames = newResult.diff.frames ?? {}
         newResult.diff.frames.push = [frame, ...newResult.diff.frames.push ?? []]
       }
@@ -175,9 +175,11 @@ export class VM {
 
     // pop frame and evaluate
     const frame = this.frames[this.frames.length - 1]
-    const result = frame.evaluate(this.apply({ frames: { pop: 1 } }), env)
-    result.diff.frames = result.diff.frames ?? {}
-    result.diff.frames.pop = (result.diff.frames.pop ?? 0) + 1
+    const result = frame.evaluate(new VM(this.stack, this.frames.slice(0, this.frames.length - 1), this.parenCount, this.parenthesized, this.escapeNext, this.simulateNext), env)
+    if (!result.diff.frames?.set) {
+      result.diff.frames = result.diff.frames ?? {}
+      result.diff.frames.pop = (result.diff.frames.pop ?? 0) + 1
+    }
     return result
   }
 
