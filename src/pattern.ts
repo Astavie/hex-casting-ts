@@ -156,7 +156,7 @@ export function THOTHS_GAMBIT(context: number): Pattern {
   return pattern
 }
 
-export const HERMES_GAMBIT: Pattern = new Pattern('se deaqq', 'Hermes\' Gambit', (vm) => {
+export const HERMES_GAMBIT = new Pattern('se deaqq', 'Hermes\' Gambit', function (this, vm) {
   const [iota] = vm.get(null)
   const instrs = iota instanceof List ? iota.values : [iota]
 
@@ -167,14 +167,13 @@ export const HERMES_GAMBIT: Pattern = new Pattern('se deaqq', 'Hermes\' Gambit',
     frames: { push: iota instanceof List && vm.frames[vm.frames.length - 1] !== FinishFrame ? [FinishFrame, frame] : [frame] },
   }
 
-  return new CastResult(HERMES_GAMBIT, image2, [], ResolvedPatternType.EVALUATED, EvalSound.HERMES)
+  return new CastResult(this, image2, [], ResolvedPatternType.EVALUATED, EvalSound.HERMES)
 })
 
-export const IRIS_GAMBIT: Pattern = new Pattern('nw qwaqde', 'Iris\' Gambit', (vm, env) => {
-  // FIXME: this now conflicts with simulateNext
-  const result = vm.execute(HERMES_GAMBIT, env)
-  result.diff.stack!.push = [new Continuation(vm.frames)]
-  return result
+export const IRIS_GAMBIT: Pattern = new Pattern('nw qwaqde', 'Iris\' Gambit', function (this, vm, env) {
+  const result = HERMES_GAMBIT.execute(vm, env)
+  const diff = { ...result.diff, stack: { pop: 1, push: [new Continuation(vm.frames)] } }
+  return new CastResult(this, diff, result.sideEffects, result.resolutionType, result.sound)
 })
 
 // Constants
