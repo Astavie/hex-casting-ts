@@ -126,6 +126,7 @@ export function THOTHS_GAMBIT(context: number): Pattern {
     const [iota, datums] = vm.get(null, IotaType.LIST)
     const instrs = iota instanceof List ? iota.values : [iota]
 
+    // TODO: mishap on not enough
     const contextStack = vm.stack.slice(vm.stack.length - context - 2, vm.stack.length - 2)
     const stashedStack = vm.stack.slice(0, vm.stack.length - context - 2)
 
@@ -259,10 +260,8 @@ export const FLOCKS_REFL = new Pattern('nw qwaeawqaeaqa', 'Flock\'s Reflection',
 
 export const FLOCKS_GAMBIT = new Pattern('sw ewdqdwe', 'Flock\'s Gambit', function (this, vm) {
   const [num] = vm.get(IotaType.DOUBLE)
-
-  const types: null[] = Array.from({ length: num.value }, () => null)
-  const values = vm.apply({ stack: { pop: 1 } }).get(...types)
-
+  // TODO: mishap on not enough, non-integer
+  const values = vm.stack.slice(vm.stack.length - num.value - 1, vm.stack.length - 1)
   return new CastResult(this, { stack: { pop: num.value + 1, push: [new List(...values)] } })
 })
 
@@ -286,12 +285,11 @@ export const NOVICES_GAMBIT = new Pattern('e a', 'Novice\'s Gambit', action([nul
 // TODO: what if non-integer ?
 export const GEMINI_GAMBIT = new Pattern('e aadaadaa', 'Gemini Gambit', action([null, IotaType.DOUBLE], ([e, n]) => Array.from({ length: n.value }, () => e)))
 
-// TODO: mishaps
-export const JESTERS_GAMBIT = new Pattern('e aawdd', 'Jester\'s Gambit', function (this) { return new CastResult(this, { stack: { move: { from: 1, to: 0 } } }) })
-export const ROTATION_GAMBIT = new Pattern('e aaeaa', 'Rotation Gambit', function (this) { return new CastResult(this, { stack: { move: { from: 2, to: 0 } } }) })
-export const ROTATION_GAMBIT_II = new Pattern('ne ddqdd', 'Rotation Gambit II', function (this) { return new CastResult(this, { stack: { move: { from: 0, to: 2 } } }) })
-export const GEMINI_DECOMP = new Pattern('e aadaa', 'Gemini Decomposition', function (this) { return new CastResult(this, { stack: { move: { from: 0, to: 0, copy: true } } }) })
-export const PROSPECTORS_GAMBIT = new Pattern('e aaedd', 'Prospector\'s Gambit', function (this) { return new CastResult(this, { stack: { move: { from: 1, to: 0, copy: true } } }) })
+export const JESTERS_GAMBIT = new Pattern('e aawdd', 'Jester\'s Gambit', action([null, null], ([a, b]) => [b, a]))
+export const ROTATION_GAMBIT = new Pattern('e aaeaa', 'Rotation Gambit', action([null, null, null], ([a, b, c]) => [b, c, a]))
+export const ROTATION_GAMBIT_II = new Pattern('ne ddqdd', 'Rotation Gambit II', action([null, null, null], ([a, b, c]) => [c, b, a]))
+export const GEMINI_DECOMP = new Pattern('e aadaa', 'Gemini Decomposition', action([null], ([a]) => [a, a]))
+export const PROSPECTORS_GAMBIT = new Pattern('e aaedd', 'Prospector\'s Gambit', action([null, null], ([a, b]) => [a, b, a]))
 
 export function INVALID(pattern: HexPattern | string): Pattern {
   if (typeof pattern === 'string') {
