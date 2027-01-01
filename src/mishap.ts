@@ -1,6 +1,6 @@
 import type { HexPattern } from './grid'
 import type { Iota, IotaType } from './iota'
-import { ResolvedPatternType } from './eval'
+import { ResolvedPatternType } from './result'
 
 export abstract class Mishap {
   get resolutionType(): ResolvedPatternType {

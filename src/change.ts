@@ -2,7 +2,7 @@ import type { Iota } from './iota'
 import type { ContinuationFrame } from './vm'
 
 export interface Change {
-  special?: 'consider' | 'intro' | 'retro' | 'reset'
+  special?: 'consider' | 'intro' | 'retro' | 'reset' | 'simulate'
   escape?: Iota
   stack?: ArrayChange<Iota>
   frames?: ArrayChange<ContinuationFrame>

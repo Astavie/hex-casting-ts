@@ -1,16 +1,20 @@
-import type { Entity } from './iota'
+import type { Change } from './change'
+import type { Environment } from './environment'
+import type { Iota } from './iota'
 
-export interface Environment {
-  readonly caster: Entity
-}
-
-export interface SideEffect {
-  apply: (env: Environment) => void
+export class CastResult {
+  constructor(
+    public readonly cast: Iota,
+    public readonly diff: Change,
+    public readonly sideEffects: readonly ((env: Environment) => void)[] = [],
+    public readonly resolutionType: ResolvedPatternType = ResolvedPatternType.EVALUATED,
+    public readonly sound: EvalSound = EvalSound.NORMAL_EXECUTE,
+  ) { }
 }
 
 /**
  * Taken from:
- * https://github.com/FallingColors/HexMod/blob/e1ad4b316dd1e8f1f1300ee95bdbf796e8ebcad1/Common/src/main/java/at/petrak/hexcasting/api/casting/eval/ResolvedPatternType.kt#L5
+ * https://github.com/FallingColors/HexMod/blob/7ac603d2ef1bf5fe295c321084f1258228ee4e77/Common/src/main/java/at/petrak/hexcasting/api/casting/eval/ResolvedPatternType.kt#L5
  */
 export class ResolvedPatternType {
   private constructor(
@@ -23,6 +27,7 @@ export class ResolvedPatternType {
   public static readonly UNRESOLVED = new ResolvedPatternType('UNRESOLVED', 0x7F7F7F, 0xCCCCCC, false)
   public static readonly EVALUATED = new ResolvedPatternType('EVALUATED', 0x7385DE, 0xFECBE6, true)
   public static readonly ESCAPED = new ResolvedPatternType('ESCAPED', 0xDDCC73, 0xFFFAE5, true)
+  public static readonly SIMULATED = new ResolvedPatternType('SIMULATED', 0xED9D64, 0xFFECDE, true)
   public static readonly UNDONE = new ResolvedPatternType('UNDONE', 0xB26B6B, 0xCCA88E, true)
   public static readonly ERRORED = new ResolvedPatternType('ERRORED', 0xDE6262, 0xFFC7A0, false)
   public static readonly INVALID = new ResolvedPatternType('INVALID', 0xB26B6B, 0xCCA88E, false)

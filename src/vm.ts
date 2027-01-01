@@ -1,23 +1,10 @@
 import type { Change } from './change'
-import type { Environment, SideEffect } from './eval'
-import type { Continuation, Iota, IotaType } from './iota'
+import type { Environment } from './environment'
+import type { Iota, IotaType } from './iota'
 import { arrayApply } from './change'
-import { EvalSound, ResolvedPatternType } from './eval'
-import { List, Null, Pattern } from './iota'
-import { Mishap, MishapInvalidIota, MishapNotEnoughArgs, MishapUnescapedValue } from './mishap'
-
-export type ActionResult = CastResult | Change
-export type Action = ((vm: VM, env: Environment) => ActionResult) | ActionResult
-
-export class CastResult {
-  constructor(
-    public readonly cast: Iota,
-    public readonly diff: Change,
-    public readonly sideEffects: readonly SideEffect[] = [],
-    public readonly resolutionType: ResolvedPatternType = ResolvedPatternType.EVALUATED,
-    public readonly sound: EvalSound = EvalSound.NORMAL_EXECUTE,
-  ) { }
-}
+import { Boolean, List, Null } from './iota'
+import { Mishap, MishapInvalidIota, MishapNotEnoughArgs } from './mishap'
+import { CastResult, EvalSound, ResolvedPatternType } from './result'
 
 export interface ContinuationFrame {
   evaluate: (vm: VM, env: Environment) => CastResult
@@ -143,7 +130,7 @@ export interface ParenthesizedIota {
 }
 
 export class VM {
-  public static START: VM = new VM([], [], 0, [], false)
+  public static START: VM = new VM([], [], 0, [], false, false)
 
   constructor(
     public readonly stack: readonly Iota[],
@@ -151,6 +138,7 @@ export class VM {
     public readonly parenCount: number,
     public readonly parenthesized: readonly ParenthesizedIota[],
     public readonly escapeNext: boolean,
+    public readonly simulateNext: boolean,
   ) { }
 
   get<const Types extends (IotaType<Iota> | null)[]>(...tys: Types): { [K in keyof Types]: Types[K] extends IotaType<infer I> ? I : Iota } {
@@ -162,7 +150,7 @@ export class VM {
     for (let i = 0; i < tys.length; i++) {
       const ty = tys[i]
       const iota = this.stack[this.stack.length - tys.length + i]
-      if (ty !== null && !iota.type.equals(ty)) {
+      if (ty !== null && iota.type !== ty) {
         throw new MishapInvalidIota(iota, tys.length - 1 - i, ty)
       }
       result.push(iota)
@@ -176,7 +164,8 @@ export class VM {
     const parenCount = diff.special === 'reset' ? 0 : this.parenCount + (diff.special === 'intro' ? 1 : 0) + (diff.special === 'retro' ? -1 : 0)
     const parenthesized = parenCount === 0 ? [] : diff.escape ? [...this.parenthesized, { iota: diff.escape, escaped: this.escapeNext }] : this.parenthesized
     const escapeNext = diff.special === 'consider'
-    return new VM(stack, frames, parenCount, parenthesized, escapeNext)
+    const simulateNext = diff.special === 'simulate'
+    return new VM(stack, frames, parenCount, parenthesized, escapeNext, simulateNext)
   }
 
   step(env: Environment): CastResult | null {
@@ -198,39 +187,40 @@ export class VM {
       const result = vm.step(env)!
       vm = vm.apply(result.diff)
       for (const effect of result.sideEffects) {
-        effect.apply(env)
+        effect(env)
       }
     }
     return vm
   }
 
-  executeJump(iota: Continuation): CastResult {
-    return new CastResult(iota, { frames: { set: iota.cont } }, [], ResolvedPatternType.EVALUATED, EvalSound.HERMES)
-  }
-
   execute(iota: Iota, env: Environment): CastResult {
+    if (this.escapeNext) {
+      const change: Change = this.parenCount ? { escape: iota } : { stack: { push: [iota] } }
+      return new CastResult(iota, change, [], ResolvedPatternType.ESCAPED, EvalSound.NORMAL_EXECUTE)
+    }
+
+    let result: CastResult
     try {
-      if (iota.execute && !this.escapeNext && (!this.parenCount || (iota instanceof Pattern && iota.mustEscape))) {
-        const result = typeof iota.execute === 'function' ? iota.execute(this, env) : iota.execute
-        if (result instanceof CastResult) {
-          return result
-        }
-        return new CastResult(iota, result)
+      if (this.parenCount) {
+        result = iota.executeInParens(this, env)
       }
-
-      if (this.escapeNext || this.parenCount) {
-        const change: Change = this.parenCount ? { escape: iota } : { stack: { push: [iota] } }
-        return new CastResult(iota, change, [], ResolvedPatternType.ESCAPED, EvalSound.NORMAL_EXECUTE)
+      else {
+        result = iota.execute(this, env)
       }
-
-      throw new MishapUnescapedValue(iota)
     }
     catch (mishap) {
       if (!(mishap instanceof Mishap)) {
         throw mishap
       }
       // TODO: mishap stack manip, mishap sideeffect
-      return new CastResult(iota, {}, [], mishap.resolutionType, EvalSound.MISHASP)
+      result = new CastResult(iota, {}, [], mishap.resolutionType, EvalSound.MISHASP)
     }
+
+    if (this.simulateNext) {
+      const pushed = new Boolean(result.resolutionType.success)
+      return new CastResult(iota, { stack: { push: [pushed] } }, [], ResolvedPatternType.SIMULATED)
+    }
+
+    return result
   }
 }

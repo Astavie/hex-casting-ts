@@ -1,33 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { ARCS_REFL, CIRCLES_REFL, CONSIDERATION as CONSIDER, EntityType, EULERS_REFL, INTROSPECTION as INTRO, Iota, MINDS_REFL, NUMERICAL_REFL, Player, RETROSPECTION as RETRO, VACANT_REFL, Vector3, VECTOR_EXAL } from '../src'
+import { ARCS_REFL, CIRCLES_REFL, CONSIDERATION as CONSIDER, EntityType, EULERS_REFL, INTROSPECTION as INTRO, Iota, MINDS_REFL, NUMERICAL_REFL, Pattern, Player, RETROSPECTION as RETRO, VACANT_REFL, Vector3, VECTOR_EXAL } from '../src'
 
 describe('pattern shorthand', () => {
   it('vector', () => {
-    expect(Iota.patterns(new Vector3(Math.PI * 2, Math.PI, Math.E)))
+    expect(Pattern.list(new Vector3(Math.PI * 2, Math.PI, Math.E)))
       .toEqual([CIRCLES_REFL, ARCS_REFL, EULERS_REFL, VECTOR_EXAL])
   })
 })
 
 describe('flatten pattern list', () => {
   it('empty', () => {
-    expect(Iota.patterns([])).toEqual([INTRO, RETRO])
+    expect(Pattern.list([])).toEqual([INTRO, RETRO])
   })
   it('nested empty', () => {
-    expect(Iota.patterns([[]])).toEqual([INTRO, INTRO, RETRO, RETRO])
+    expect(Pattern.list([[]])).toEqual([INTRO, INTRO, RETRO, RETRO])
   })
   it('list', () => {
-    expect(Iota.patterns([MINDS_REFL])).toEqual([INTRO, MINDS_REFL, RETRO])
-    expect(Iota.patterns([MINDS_REFL, MINDS_REFL])).toEqual([INTRO, MINDS_REFL, MINDS_REFL, RETRO])
+    expect(Pattern.list([MINDS_REFL])).toEqual([INTRO, MINDS_REFL, RETRO])
+    expect(Pattern.list([MINDS_REFL, MINDS_REFL])).toEqual([INTRO, MINDS_REFL, MINDS_REFL, RETRO])
   })
   it('nested list', () => {
-    expect(Iota.patterns([[MINDS_REFL]])).toEqual([INTRO, INTRO, MINDS_REFL, RETRO, RETRO])
-    expect(Iota.patterns([[MINDS_REFL, MINDS_REFL]])).toEqual([INTRO, INTRO, MINDS_REFL, MINDS_REFL, RETRO, RETRO])
+    expect(Pattern.list([[MINDS_REFL]])).toEqual([INTRO, INTRO, MINDS_REFL, RETRO, RETRO])
+    expect(Pattern.list([[MINDS_REFL, MINDS_REFL]])).toEqual([INTRO, INTRO, MINDS_REFL, MINDS_REFL, RETRO, RETRO])
   })
   it('escaping', () => {
     for (const pattern of [INTRO, RETRO, CONSIDER]) {
-      expect(Iota.patterns(pattern)).toEqual([pattern])
-      expect(Iota.patterns([pattern])).toEqual([INTRO, CONSIDER, pattern, RETRO])
-      expect(Iota.patterns([[pattern]])).toEqual([INTRO, INTRO, CONSIDER, CONSIDER, CONSIDER, pattern, RETRO, RETRO])
+      expect(Pattern.list(pattern)).toEqual([pattern])
+      expect(Pattern.list([pattern])).toEqual([INTRO, CONSIDER, pattern, RETRO])
+      expect(Pattern.list([[pattern]])).toEqual([INTRO, INTRO, CONSIDER, CONSIDER, CONSIDER, pattern, RETRO, RETRO])
     }
   })
 })

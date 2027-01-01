@@ -1,49 +1,104 @@
 import type { Change } from './change'
-import type { Environment } from './eval'
-import type { Iota } from './iota'
-import type { Action } from './vm'
-import { EvalSound, ResolvedPatternType } from './eval'
+import type { Environment } from './environment'
+import type { VM } from './vm'
 import { HexPattern } from './grid'
-import { Boolean, Continuation, Double, IotaType, List, Null, Pattern, Vector3 } from './iota'
+import { Boolean, Continuation, Double, Iota, IotaType, List, Null, Vector3 } from './iota'
 import { MishapInvalidPattern, MishapTooManyCloseParens } from './mishap'
 import _numbers from './numbers_2000.json'
-import { CastResult, FinishFrame, HermesFrame, ThothFrame } from './vm'
+import { CastResult, EvalSound, ResolvedPatternType } from './result'
+import { FinishFrame, HermesFrame, ThothFrame } from './vm'
 
 const numbers = _numbers as { [key: number]: string[] }
 
-export const INTROSPECTION: Pattern = new Pattern('w qqq', 'Introspection', (vm) => {
-  if (vm.parenCount === 0) {
-    return new CastResult(INTROSPECTION, { special: 'intro' }, [], ResolvedPatternType.EVALUATED)
+// Pattern Iota
+
+export type Action = (this: Pattern, vm: VM, env: Environment) => CastResult
+
+export class Pattern extends Iota {
+  public readonly pattern: HexPattern
+
+  public constructor(
+    pattern: HexPattern | string,
+    public readonly name: string,
+    public readonly execute: Action,
+    executeInParens?: Action,
+  ) {
+    super()
+    if (typeof pattern === 'string') {
+      this.pattern = HexPattern.parse(pattern)
+    }
+    else {
+      this.pattern = pattern
+    }
+    if (executeInParens) {
+      this.executeInParens = executeInParens
+    }
   }
-  return new CastResult(INTROSPECTION, { special: 'intro', escape: INTROSPECTION }, [], ResolvedPatternType.ESCAPED)
-}, true)
-export const RETROSPECTION: Pattern = new Pattern('e eee', 'Retrospection', (vm) => {
-  if (vm.parenCount === 0) {
-    throw new MishapTooManyCloseParens()
+
+  isTruthy(): boolean {
+    return true
   }
+
+  toleratesOther(that: Iota): boolean {
+    return that instanceof Pattern && this.pattern.equals(that.pattern)
+  }
+
+  get color(): number {
+    return 0xFFAA00
+  }
+
+  display(): (string | HexPattern | Iota)[] {
+    return [this.pattern]
+  }
+
+  toString(): string {
+    return this.pattern.toString()
+  }
+
+  get type(): IotaType<Pattern> {
+    return IotaType.PATTERN
+  }
+}
+
+// All patterns
+
+export const INTROSPECTION = new Pattern('w qqq', 'Introspection', function (this) {
+  return new CastResult(this, { special: 'intro' }, [], ResolvedPatternType.EVALUATED)
+}, function (this) {
+  return new CastResult(this, { special: 'intro', escape: this }, [], ResolvedPatternType.ESCAPED)
+})
+export const RETROSPECTION = new Pattern('e eee', 'Retrospection', () => {
+  throw new MishapTooManyCloseParens()
+}, function (this, vm) {
   if (vm.parenCount === 1) {
-    return new CastResult(RETROSPECTION, { special: 'retro', stack: { push: [new List(...vm.parenthesized.map(p => p.iota))] } }, [], ResolvedPatternType.EVALUATED)
+    return new CastResult(this, { special: 'retro', stack: { push: [new List(...vm.parenthesized.map(p => p.iota))] } }, [], ResolvedPatternType.EVALUATED)
   }
-  return new CastResult(RETROSPECTION, { special: 'retro', escape: RETROSPECTION }, [], ResolvedPatternType.ESCAPED)
-}, true)
-export const CONSIDERATION = new Pattern('w qqqaw', 'Consideration', { special: 'consider' }, true)
+  else {
+    return new CastResult(this, { special: 'retro', escape: this }, [], ResolvedPatternType.ESCAPED)
+  }
+})
+export const CONSIDERATION = new Pattern('w qqqaw', 'Consideration', function (this) {
+  return new CastResult(this, { special: 'consider' })
+}, function (this) {
+  return new CastResult(this, { special: 'consider' })
+})
 
 // abbreviations: refl, purif, distil, exal, decomp, disint, gambit
 // (okay that last one wasn't an abbreviation but you get the idea)
 
 export function refl(f: Iota | ((env: Environment) => Iota)): Action {
   if (typeof f === 'function') {
-    return (_, env) => ({ stack: { push: [f(env)] } })
+    return function (this, _, env) { return new CastResult(this, { stack: { push: [f(env)] } }) }
   }
   else {
-    return { stack: { push: [f] } }
+    return function (this) { return new CastResult(this, { stack: { push: [f] } }) }
   }
 }
 
 export function action<const Types extends (IotaType<Iota> | null)[]>(tys: Types, f: (iotas: { [K in keyof Types]: Types[K] extends IotaType<infer I> ? I : Iota }, env: Environment) => Iota[]): Action {
-  return (vm, env) => {
+  return function (this, vm, env) {
     const iotas = vm.get(...tys)
-    return ({ stack: { pop: tys.length, push: f(iotas, env) } })
+    return new CastResult(this, { stack: { pop: tys.length, push: f(iotas, env) } })
   }
 }
 
@@ -175,32 +230,97 @@ export const ADDITIVE_DIST = new Pattern('ne waaw', 'Additive Distillation', act
 export const VACANT_REFL = new Pattern('ne qqaeaae', 'Vacant Reflection', refl(List.EMPTY))
 export const SINGLES_PURIF = new Pattern('e adeeed', 'Single\'s Purification', action([null], ([e]) => [new List(e)]))
 
-export const FLOCKS_GAMBIT = new Pattern('sw ewdqdwe', 'Flock\'s Gambit', (vm) => {
+export const FLOCKS_GAMBIT = new Pattern('sw ewdqdwe', 'Flock\'s Gambit', function (this, vm) {
   const [num] = vm.get(IotaType.DOUBLE)
 
   const types: null[] = Array.from({ length: num.value }, () => null)
   const values = vm.apply({ stack: { pop: 1 } }).get(...types)
 
-  return { stack: { pop: num.value + 1, push: [new List(...values)] } }
+  return new CastResult(this, { stack: { pop: num.value + 1, push: [new List(...values)] } })
 })
 
-export const FLOCKS_DISINT = new Pattern('nw qwaeawq', 'Flock\'s Disintegration', (vm) => {
+export const FLOCKS_DISINT = new Pattern('nw qwaeawq', 'Flock\'s Disintegration', function (this, vm) {
   const [list] = vm.get(IotaType.LIST)
-  return { stack: { pop: 1, push: list.values } }
+  return new CastResult(this, { stack: { pop: 1, push: list.values } })
 })
 
 // Stack Manipulation
 
 // TODO: mishaps
-export const JESTERS_GAMBIT = new Pattern('e aawdd', 'Jester\'s Gambit', { stack: { move: { from: 1, to: 0 } } })
-export const ROTATION_GAMBIT = new Pattern('e aaeaa', 'Rotation Gambit', { stack: { move: { from: 2, to: 0 } } })
-export const ROTATION_GAMBIT_II = new Pattern('ne ddqdd', 'Rotation Gambit II', { stack: { move: { from: 0, to: 2 } } })
-export const GEMINI_DECOMP = new Pattern('e aadaa', 'Gemini Decomposition', { stack: { move: { from: 0, to: 0, copy: true } } })
-export const PROSPECTORS_GAMBIT = new Pattern('e aaedd', 'Prospector\'s Gambit', { stack: { move: { from: 1, to: 0, copy: true } } })
+export const JESTERS_GAMBIT = new Pattern('e aawdd', 'Jester\'s Gambit', function (this) { return new CastResult(this, { stack: { move: { from: 1, to: 0 } } }) })
+export const ROTATION_GAMBIT = new Pattern('e aaeaa', 'Rotation Gambit', function (this) { return new CastResult(this, { stack: { move: { from: 2, to: 0 } } }) })
+export const ROTATION_GAMBIT_II = new Pattern('ne ddqdd', 'Rotation Gambit II', function (this) { return new CastResult(this, { stack: { move: { from: 0, to: 2 } } }) })
+export const GEMINI_DECOMP = new Pattern('e aadaa', 'Gemini Decomposition', function (this) { return new CastResult(this, { stack: { move: { from: 0, to: 0, copy: true } } }) })
+export const PROSPECTORS_GAMBIT = new Pattern('e aaedd', 'Prospector\'s Gambit', function (this) { return new CastResult(this, { stack: { move: { from: 1, to: 0, copy: true } } }) })
 
 export function INVALID(pattern: HexPattern | string): Pattern {
   if (typeof pattern === 'string') {
     pattern = HexPattern.parse(pattern)
   }
   return new Pattern(pattern, '???', () => { throw new MishapInvalidPattern(pattern) })
+}
+
+// conversion method
+
+export type PossiblePatterns = (Pattern | PossiblePatterns | Vector3 | boolean | number | null)[]
+
+export namespace Pattern {
+  export function list(...list: PossiblePatterns): Pattern[] {
+    function patterns(list: PossiblePatterns, considerations = 1): Pattern[] {
+      return list.flatMap((elem) => {
+        if (elem === null) {
+          return NULLARY_REFL
+        }
+        if (typeof elem === 'boolean') {
+          return elem ? TRUE_REFL : FALSE_REFL
+        }
+        if (typeof elem === 'number') {
+          if (elem === Math.PI * 2) {
+            return CIRCLES_REFL
+          }
+          if (elem === Math.PI) {
+            return ARCS_REFL
+          }
+          if (elem === Math.E) {
+            return EULERS_REFL
+          }
+          return NUMERICAL_REFL(elem)
+        }
+        if (elem instanceof Vector3) {
+          if (Iota.tolerates(elem, Vector3.ZERO)) {
+            return VECTOR_REFL_ZERO
+          }
+          if (Iota.tolerates(elem, Vector3.X)) {
+            return VECTOR_REFL_X
+          }
+          if (Iota.tolerates(elem, Vector3.Y)) {
+            return VECTOR_REFL_Y
+          }
+          if (Iota.tolerates(elem, Vector3.Z)) {
+            return VECTOR_REFL_Z
+          }
+          if (Iota.tolerates(elem, Vector3.NEG_X)) {
+            return VECTOR_REFL_NEG_X
+          }
+          if (Iota.tolerates(elem, Vector3.NEG_Y)) {
+            return VECTOR_REFL_NEG_Y
+          }
+          if (Iota.tolerates(elem, Vector3.NEG_Z)) {
+            return VECTOR_REFL_NEG_Z
+          }
+          return patterns([elem.x, elem.y, elem.z, VECTOR_EXAL], considerations)
+        }
+        if (Array.isArray(elem)) {
+          return [INTROSPECTION, ...patterns(elem, considerations * 2), RETROSPECTION]
+        }
+        if (Object.hasOwn(elem, 'executeInParens') && considerations > 1) {
+          const escaped = Array.from({ length: considerations - 1 }).fill(CONSIDERATION) as Pattern[]
+          escaped.push(elem)
+          return escaped
+        }
+        return elem
+      })
+    }
+    return patterns(list)
+  }
 }
