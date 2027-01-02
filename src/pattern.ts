@@ -123,7 +123,7 @@ export function THOTHS_GAMBIT(context: number): Pattern {
   }
 
   const pattern: Pattern = new Pattern(patternString, 'Thoth\'s Gambit', (vm) => {
-    const [iota, datums] = vm.get(null, IotaType.LIST)
+    const [datums, iota] = vm.get(IotaType.LIST, null)
     const instrs = iota instanceof List ? iota.values : [iota]
 
     // TODO: mishap on not enough

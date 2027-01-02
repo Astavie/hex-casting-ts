@@ -91,7 +91,8 @@ export class ThothFrame implements ContinuationFrame {
       // Create a new stack composed of the context stack plus the next datum
       const [head, ...tail] = this.data
       image2.stack = {
-        set: [...this.contextStack, head],
+        set: [...this.contextStack],
+        push: [head],
       }
       image2.frames = {
         push: [
