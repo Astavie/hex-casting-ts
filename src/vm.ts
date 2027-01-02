@@ -47,7 +47,8 @@ export class HermesFrame implements ContinuationFrame {
         { ...result.diff },
         result.sideEffects,
         result.resolutionType,
-        this.metacasting && result.sound !== EvalSound.MISHASP ? EvalSound.HERMES : result.sound,
+        result.sound,
+        // this.metacasting && result.sound !== EvalSound.MISHASP ? EvalSound.HERMES : result.sound,
       )
 
       if (rest.length > 0 && !newResult.diff.frames?.set) {
@@ -80,37 +81,35 @@ export class ThothFrame implements ContinuationFrame {
     // Save the stack to the accumulator. On the first iteration, the stack will be empty.
     const newAcc = [...this.acc, ...vm.stack]
 
-    let newStack: readonly Iota[]
-    let newCont: readonly ContinuationFrame[]
+    const image2: Change = {
+      // reset escapes so they don't carry over to other iterations or out of thoth
+      special: 'reset',
+    }
 
     // If we still have data to process...
     if (this.data.length > 0) {
       // Create a new stack composed of the context stack plus the next datum
       const [head, ...tail] = this.data
-      newStack = [...this.contextStack, head]
-      newCont = [
-        // put the next Thoth object back on the stack for the next Thoth cycle,
-        new ThothFrame(tail, this.code, this.contextStack, this.stashedStack, newAcc),
-        // and prep the Thoth'd code block for evaluation.
-        new HermesFrame(this.code, true),
-      ]
+      image2.stack = {
+        set: [...this.contextStack, head],
+      }
+      image2.frames = {
+        push: [
+          // put the next Thoth object back on the stack for the next Thoth cycle,
+          new ThothFrame(tail, this.code, this.contextStack, this.stashedStack, newAcc),
+          // and prep the Thoth'd code block for evaluation.
+          new HermesFrame(this.code, true),
+        ],
+      }
     }
     else {
       // Else, restore the stashed stack, and dump our final list on top.
-      newStack = [...this.stashedStack, new List(...newAcc)]
-      newCont = []
+      image2.stack = {
+        set: this.stashedStack,
+        push: [new List(...newAcc)],
+      }
     }
 
-    const image2: Change = {
-      // reset escapes so they don't carry over to other iterations or out of thoth
-      special: 'reset',
-      stack: {
-        set: newStack,
-      },
-      frames: {
-        push: newCont,
-      },
-    }
     return new CastResult(new List(...this.code), image2, [], ResolvedPatternType.EVALUATED, EvalSound.THOTH)
   }
 
